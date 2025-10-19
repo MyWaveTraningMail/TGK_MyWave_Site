@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Калькулятор цены — MyWave</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 2rem; }
+    form { max-width: 720px; }
+    label { display:block; margin-top: .75rem; }
+    input, select { padding: .4rem; width: 100%; max-width: 320px; }
+    .result { margin-top: 1rem; padding: 1rem; border: 1px solid #ddd; background: #fafafa; }
+  </style>
+</head>
+<body>
+  <h1>Калькулятор цены</h1>
+
+  <form method="post" action="/calculator/">
+    <!-- CSRF token inserted from app.context_processor -->
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <label>Зона
+      <select name="zone">
+        <option value="center">Center</option>
+        <option value="ural">Ural</option>
+        <option value="siberia">Siberia</option>
+        <option value="fardv">Far East</option>
+      </select>
+    </label>
+
+    <label>Пакет
+      <select name="package">
+        <option value="base">Base</option>
+        <option value="pro">Pro</option>
+        <option value="elite">Elite</option>
+      </select>
+    </label>
+
+    <label>Дней
+      <input type="number" name="days" value="2" min="1" />
+    </label>
+
+    <label>Участников
+      <input type="number" name="participants" value="1" min="1" />
+    </label>
+
+    <label>Наборы (sets)
+      <input type="number" name="sets" value="0" min="0" />
+    </label>
+
+    <label>Часы тренировки
+      <input type="number" name="training_hours" value="0" min="0" />
+    </label>
+
+    <label>Съёмка
+      <select name="filming">
+        <option value="">Нет</option>
+        <option value="1">Да</option>
+      </select>
+    </label>
+
+    <label>Клипов
+      <input type="number" name="clips" value="0" min="0" />
+    </label>
+
+    <label>Мерч
+      <select name="merch">
+        <option value="">Нет</option>
+        <option value="1">Да</option>
+      </select>
+    </label>
+
+    <div style="margin-top:1rem">
+      <button type="submit">Посчитать</button>
+    </div>
+  </form>
+
+  {% if breakdown %}
+  <div class="result">
+    <h2>Результат</h2>
+    <p>Базовая цена: {{ breakdown.base_total }} </p>
+    <p>Дополнительные услуги: {{ breakdown.extras_total }} </p>
+    <p>Мерч: {{ breakdown.merch_total }} </p>
+    <p><strong>Итого: {{ breakdown.total }}</strong></p>
+
+    <h3>Детализация</h3>
+    <ul>
+      <li>zone: {{ form.zone or '-' }}</li>
+      <li>package: {{ form.package or '-' }}</li>
+      <li>days: {{ form.days or '-' }}</li>
+      <li>participants: {{ form.participants or '-' }}</li>
+    </ul>
+  </div>
+  {% elif result %}
+  <div class="result">
+    <h2>Результат</h2>
+    <p>{{ result }}</p>
+  </div>
+  {% endif %}
+
+</body>
+</html>
