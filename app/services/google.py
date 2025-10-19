@@ -43,21 +43,57 @@ def get_google_services():
         logging.critical(msg)
         raise FileNotFoundError(msg)
 
+    # Load and validate service account JSON early so we can provide clearer errors
     try:
-        creds = service_account.Credentials.from_service_account_file(creds_path, scopes=SCOPES)
+        with open(creds_path, 'r', encoding='utf-8') as f:
+            sa_info = json.load(f)
+    except FileNotFoundError:
+        msg = f"Файл сервисного аккаунта не найден: {creds_path}"
+        logging.critical(msg)
+        raise FileNotFoundError(msg)
+    except json.JSONDecodeError as e:
+        msg = f"Файл сервисного аккаунта не является корректным JSON: {e}"
+        logging.critical(msg)
+        raise ValueError(msg)
+
+    # Basic validations
+    if sa_info.get('type') != 'service_account':
+        msg = ("Файл сервисного аккаунта не является Service Account JSON. "
+               "Убедитесь, что вы скачали ключ сервисного аккаунта (type: 'service_account').")
+        logging.critical(msg)
+        raise ValueError(msg)
+
+    if not sa_info.get('private_key') or 'BEGIN PRIVATE KEY' not in sa_info.get('private_key'):
+        msg = ("В service_account.json отсутствует поле private_key или оно неверного формата. "
+               "Проверьте что это JSON ключ сервисного аккаунта, а не OAuth client secret.")
+        logging.critical(msg)
+        raise ValueError(msg)
+
+    try:
+        creds = Credentials.from_service_account_info(sa_info, scopes=SCOPES)
         _drive = build("drive", "v3", credentials=creds, cache_discovery=False)
         _sheets = build("sheets", "v4", credentials=creds, cache_discovery=False)
         _calendar = build("calendar", "v3", credentials=creds, cache_discovery=False)
 
-        # Optional runtime check (will be mocked in tests)
+        # Optional runtime check (best-effort). If it fails due to auth issues, provide actionable logs.
         try:
-            _sheets.spreadsheets().get(spreadsheetId=current_app.config.get('SPREADSHEET_ID')).execute()
+            if current_app.config.get('SPREADSHEET_ID'):
+                _sheets.spreadsheets().get(spreadsheetId=current_app.config.get('SPREADSHEET_ID')).execute()
         except Exception as e:
-            if 'invalid_grant' in str(e):
-                msg = "Неверная подпись JWT. Проверьте private_key в файле сервисного аккаунта"
+            # Detect common error messages and provide guidance
+            s = str(e)
+            if 'invalid_grant' in s or 'BadSignature' in s or 'Invalid JWT' in s or 'invalid_client' in s:
+                msg = (
+                    "Неверная подпись JWT или проблема авторизации сервисного аккаунта. "
+                    "Возможные причины: неверный private_key в JSON, устаревший ключ, или JSON не является ключом сервисного аккаунта.\n"
+                    "Проверьте: 1) вы загрузили JSON ключ сервисного аккаунта из GCP; 2) поле 'private_key' присутствует;\n"
+                    "3) сервисный аккаунт имеет доступ к указанной таблице/календарю (share на client_email);\n"
+                    "4) системное время сервера синхронизировано (см. 'invalid_grant' из-за рассинхронизации времени)."
+                )
                 logging.critical(msg)
                 raise ValueError(msg)
-            # non-critical for initialization: re-raise
+            # otherwise re-raise so upstream knows the exact failure
+            logging.error(f"Ошибка при проверке доступа к Google Sheets: {e}")
             raise
 
         logging.info("✅ Google services initialized")
@@ -103,6 +139,12 @@ def GoogleService(service_account_file=None):
 
         with open(service_account_file, 'r', encoding='utf-8') as file:
             service_account_info = json.load(file)
+
+        # Reuse the same validations as get_google_services
+        if service_account_info.get('type') != 'service_account':
+            raise ValueError("Файл не является service account JSON (type != 'service_account').")
+        if not service_account_info.get('private_key'):
+            raise ValueError("В service_account.json отсутствует поле private_key.")
 
         creds = Credentials.from_service_account_info(
             service_account_info,
